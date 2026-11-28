@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Budgetplaner</title>
+<meta name="theme-color" content="#0F1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Budget">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+/* VOICE: ruhig, sachlich, persönliches Finanzwerkzeug
+   IDEA: Monatsplan als Geldfluss über Konten, wie Kontoauszüge in Kartenform
+   PICTURE: Ringdiagramm der Einnahmen-Aufteilung neben „Frei verfügbar“
+   COLOUR and TYPE: Nachtblau-Schwarz, Grün für frei verfügbar, Kategorie-/Kontofarben; System-Schrift (SF)
+   LAYOUT: eine Spalte, Karten, Tab-Leiste unten */
+:root{color-scheme:dark;--bg:#0F1115;--card:#1A1D23;--card2:#1F232A;--line:#262A31;--ink:#F2F3F5;--mut:#9AA1AC;--acc:#7FA6F2;--ok:#4FC27A;--bad:#F07A7A}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 100px);display:flex;flex-direction:column;gap:16px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{margin:0;font-size:30px;font-weight:700;letter-spacing:-.5px}
+h2{margin:8px 0 -6px;font-size:13px;font-weight:600;color:var(--mut);padding-left:4px}
+.sub{font-size:13px;color:var(--mut);margin-top:2px}
+.month{display:flex;align-items:center;background:var(--card);border-radius:22px;padding:2px}
+.month span{font-size:15px;font-weight:600;min-width:72px;text-align:center}
+.ib{width:44px;height:40px;border:0;background:none;color:#C9CDD4;display:flex;align-items:center;justify-content:center;border-radius:20px}
+.add{width:44px;height:44px;border-radius:22px;border:0;background:var(--acc);color:#0F1115;display:flex;align-items:center;justify-content:center;flex:none}
+.card{background:var(--card);border-radius:20px;padding:20px}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.lbl{font-size:14px;color:var(--mut);font-weight:500}
+.big{font-size:clamp(28px,9vw,36px);font-weight:700;letter-spacing:-1px;white-space:nowrap}
+.donut{position:relative;width:150px;height:150px;flex:none}
+.donut div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;font-size:13px;margin-top:20px}
+.legend>div{display:flex;align-items:center;gap:8px}.legend .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:3px;flex:none}
+.list{background:var(--card);border-radius:18px;overflow:hidden}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 16px;border-top:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;min-height:48px}
+.row:first-child{border-top:0}
+.row.s{min-height:40px;padding:9px 16px;font-size:15px}
+button.row:active{background:#232730}
+.ghead{background:var(--card2);font-size:14px;font-weight:600}
+.l{display:flex;align-items:center;gap:8px}
+.v{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.m{color:var(--mut)}
+.name{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.badge{font-size:12px;font-weight:600;color:#F0A877;background:#33241A;border-radius:6px;padding:2px 8px}
+.badge.off{color:var(--mut);background:#262A31}
+.dim{opacity:.45}
+.cmt{font-size:12px;color:var(--mut)}
+.hint{background:#17241D;border:1px solid #24432F;border-radius:16px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.45;color:#CFE9D8}
+.hint.warn{background:#2A1A1C;border-color:#4A2629;color:#F5C9C9}
+.hint.info{background:#18202E;border-color:#27354D;color:#CFDCF2}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -20px;padding:0 20px;scrollbar-width:none}
+.chip{flex:none;height:36px;padding:0 14px;border-radius:18px;border:1px solid #2E333B;background:none;color:#C9CDD4;font-size:13px;font-weight:500}
+.chip.on{background:var(--ink);color:#0F1115;border-color:var(--ink);font-weight:600}
+.empty{color:var(--mut);text-align:center;padding:24px 16px;font-size:14px}
+.btn{height:48px;border-radius:14px;border:0;background:var(--card2);color:var(--ink);font-weight:600;padding:0 16px;width:100%}
+.btn.pri{background:var(--acc);color:#0F1115}.btn.del{background:#3A1F22;color:#F5A3A3}
+.btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+nav{position:fixed;left:0;right:0;bottom:0;background:rgba(21,23,28,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 0 calc(env(safe-area-inset-bottom) + 8px);z-index:5}
+nav button{min-width:88px;min-height:48px;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;color:var(--mut);font-size:11px;font-weight:500}
+nav button.on{color:var(--acc);font-weight:600}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.ov.open{display:flex}
+.sheet{background:#16181D;width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:10px 20px calc(env(safe-area-inset-bottom) + 20px);max-height:92vh;overflow-y:auto;animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.sheet{animation:none}}
+.grab{width:40px;height:5px;border-radius:3px;background:#3A3F48;margin:0 auto 14px}
+.sheet h3{margin:0 0 16px;font-size:20px}
+.f{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.f label{font-size:13px;color:var(--mut);font-weight:500}
+.f input,.f select,.f textarea{height:48px;border-radius:12px;border:1px solid #2E333B;background:var(--card);padding:0 14px;font-size:16px;width:100%}
+.f textarea{height:140px;padding:12px 14px;font:13px/1.4 ui-monospace,Menlo,monospace}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sw{display:flex;flex-wrap:wrap;gap:10px}
+.sw button{width:40px;height:40px;border-radius:12px;border:2px solid transparent}
+.sw button.on{border-color:var(--ink)}
+.note{font-size:12px;color:var(--mut);margin:-6px 0 14px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:translateX(-50%);background:#2A2F38;color:var(--ink);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav">
+  <button data-tab="uebersicht"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v8h8"/></svg>Übersicht</button>
+  <button data-tab="positionen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Fixkosten</button>
+  <button data-tab="einstellungen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Einstellungen</button>
+</nav>
+<div class="ov" id="ov"><form class="sheet" id="sheet" autocomplete="off"></form></div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const VERSION = '1.1';
+const KEY = 'budgetplaner.v1';
+const FARBEN = ['#5B8DEF','#E8834A','#B57BEA','#3CB4A6','#E6B94C','#EF6F9A','#6FCFEA','#A3C55A','#7FA6F2','#C9CDD4'];
+const C_FREI = '#4FC27A';
+const ARTEN = { frei: 'Frei verfügbar', zweck: 'Zweck-Space', ruecklage: 'Rücklage', spar: 'Sparen' };
+const MON = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+const MONL = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+/* Leere Startdaten: keine persönlichen Beträge im Code. Eigene Daten per Backup-Import laden. */
+const START = () => ({
+  version: 2,
+  konten: [{ id: uid(), name: 'Girokonto', art: 'frei', farbe: C_FREI }],
+  einnahmen: [], verteilungen: [], positionen: [],
+  kategorien: [['Wohnung',0],['Kredit',1],['Vertrag',2],['Versicherung',3],['Abonnement',4]].map(([name, i]) => ({ id: uid(), name, farbe: FARBEN[i] }))
+});
+
+/* Ältere Daten (v1.0 mit Flex/Sparen) ins Konten-Modell überführen */
+function migriere(d) {
+  if (d.konten) return d;
+  const giro = { id: uid(), name: 'Girokonto', art: 'frei', farbe: C_FREI };
+  const konten = [giro], verteilungen = [];
+  (d.sparen || []).forEach(s => { const k = { id: uid(), name: s.name, art: 'spar', farbe: '#7FA6F2' }; konten.push(k); verteilungen.push({ id: uid(), von: giro.id, an: k.id, betrag: +s.betrag || 0 }); });
+  return { version: 2, konten, verteilungen, kategorien: d.kategorien || [],
+    einnahmen: (d.einnahmen || []).map(e => ({ ...e, konto: giro.id })),
+    positionen: (d.positionen || []).map(p => ({ ...p, konto: giro.id })) };
+}
+const valid = d => d && Array.isArray(d.positionen) && Array.isArray(d.kategorien) && Array.isArray(d.einnahmen) && Array.isArray(d.konten) && Array.isArray(d.verteilungen);
+
+let speicherOk = true;
+const load = () => {
+  try { const r = localStorage.getItem(KEY); if (r) { const d = migriere(JSON.parse(r)); if (valid(d)) return d; } }
+  catch (e) { speicherOk = false; }
+  return START();
+};
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); speicherOk = true; } catch (e) { speicherOk = false; } };
+
+let S = load();
+const now = new Date();
+const ui = { tab: 'uebersicht', monat: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, filter: 'alle' };
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const eur = n => (Math.round(n * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
+const pct = (x, t) => (t > 0 ? x / t * 100 : 0).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %';
+const num = s => { s = String(s).trim().replace(/\s|€/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = parseFloat(s); return isFinite(n) ? n : 0; };
+const shift = (m, d) => { let [y, mo] = m.split('-').map(Number); mo += d; while (mo > 12) { mo -= 12; y++; } while (mo < 1) { mo += 12; y--; } return `${y}-${String(mo).padStart(2, '0')}`; };
+const mKurz = m => { const [y, mo] = m.split('-'); return `${MON[+mo - 1]} ${y}`; };
+const mLang = m => { const [y, mo] = m.split('-'); return `${MONL[+mo - 1]} ${y}`; };
+const mZahl = m => { const [y, mo] = m.split('-'); return `${mo}/${y}`; };
+const aktiv = (p, m) => (!p.start || p.start <= m) && (!p.ende || p.ende >= m);
+const kat = id => S.kategorien.find(k => k.id === id) || { id: '?', name: 'Ohne Kategorie', farbe: '#C9CDD4' };
+const konto = id => S.konten.find(k => k.id === id) || { id: '?', name: 'Ohne Konto', art: 'frei', farbe: '#C9CDD4' };
+const sum = a => a.reduce((s, x) => s + (+x.betrag || 0), 0);
+const stdKonto = () => {
+  const n = {}; S.positionen.forEach(p => n[p.konto] = (n[p.konto] || 0) + 1);
+  const top = Object.keys(n).filter(id => S.konten.some(k => k.id === id)).sort((a, b) => n[b] - n[a])[0];
+  return top || (S.konten.find(k => k.art === 'frei') || S.konten[0] || {}).id;
+};
+
+function rechne(m) {
+  const akt = S.positionen.filter(p => aktiv(p, m));
+  const konten = S.konten.map(k => ({ ...k, ein: [], ab: [], fix: 0 }));
+  const by = Object.fromEntries(konten.map(k => [k.id, k]));
+  S.einnahmen.forEach(e => by[e.konto] && by[e.konto].ein.push({ text: e.name, betrag: +e.betrag || 0 }));
+  S.verteilungen.forEach(v => {
+    if (by[v.von]) by[v.von].ab.push({ text: '→ ' + konto(v.an).name, betrag: +v.betrag || 0, vid: v.id });
+    if (by[v.an]) by[v.an].ein.push({ text: 'von ' + konto(v.von).name, betrag: +v.betrag || 0, vid: v.id });
+  });
+  akt.forEach(p => { if (by[p.konto]) by[p.konto].fix += +p.betrag || 0; });
+  konten.forEach(k => { k.eingang = sum(k.ein); k.rest = k.eingang - sum(k.ab) - k.fix; });
+  const proKat = S.kategorien.map(k => ({ ...k, summe: sum(akt.filter(p => p.kat === k.id)) }));
+  const ohne = akt.filter(p => !S.kategorien.some(k => k.id === p.kat));
+  if (ohne.length) proKat.push({ ...kat('?'), summe: sum(ohne) });
+  const ein = sum(S.einnahmen);
+  const frei = konten.filter(k => k.art === 'frei').reduce((s, k) => s + k.rest, 0);
+  return { ein, fix: sum(akt), proKat, konten, frei };
+}
+
+const icon = {
+  l: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+  r: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  up: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4FC27A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
+  warn: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F07A7A" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>',
+  info: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7FA6F2" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>'
+};
+const monatsWahl = () => `<div class="month"><button type="button" class="ib" data-act="mon" data-d="-1" aria-label="Vorheriger Monat">${icon.l}</button><span>${mKurz(ui.monat)}</span><button type="button" class="ib" data-act="mon" data-d="1" aria-label="Nächster Monat">${icon.r}</button></div>`;
+
+/* Aufteilung der Einnahmen: Fixkosten je Kategorie, Spaces/Sparen je Konto, Rest = frei verfügbar */
+function segmente(r) {
+  const s = r.proKat.filter(k => k.summe > 0).map(k => [k.farbe, k.name, k.summe]);
+  r.konten.filter(k => k.art !== 'frei' && k.rest > 0).forEach(k => s.push([k.farbe, k.name, k.rest]));
+  s.push([C_FREI, 'Frei verfügbar', Math.max(r.frei, 0)]);
+  return s;
+}
+function donut(r, segs) {
+  const d = segs.filter(x => x[2] > 0), tot = d.reduce((s, x) => s + x[2], 0) || 1, gap = d.length > 1 ? 0.6 : 0;
+  let off = 0;
+  const c = d.map(([f, , v]) => { const len = v / tot * 100, el = `<circle cx="100" cy="100" r="78" pathLength="100" stroke="${f}" stroke-dasharray="${Math.max(len - gap, 0.01)} 100" stroke-dashoffset="${-off}"/>`; off += len; return el; }).join('');
+  return `<div class="donut"><svg width="150" height="150" viewBox="0 0 200 200" role="img" aria-label="Ringdiagramm der Aufteilung der Einnahmen"><circle cx="100" cy="100" r="78" fill="none" stroke="#262A31" stroke-width="22"/><g transform="rotate(-90 100 100)" fill="none" stroke-width="22">${c}</g></svg><div><span style="font-size:18px;font-weight:700">${eur(r.ein)}</span><span style="font-size:12px;color:var(--mut)">Einnahmen</span></div></div>`;
+}
+
+function hinweise(r) {
+  const out = [];
+  r.konten.filter(k => k.rest < -0.004).forEach(k => out.push(`<div class="hint warn">${icon.warn}<span>${esc(k.name)} rutscht um ${eur(-k.rest)} ins Minus.</span></div>`));
+  const enden = S.positionen.filter(p => aktiv(p, ui.monat) && p.ende && +p.betrag > 0);
+  if (enden.length) {
+    const naechst = enden.map(p => p.ende).sort()[0];
+    const gr = enden.filter(p => p.ende === naechst);
+    const proKonto = {};
+    gr.forEach(p => (proKonto[p.konto] = proKonto[p.konto] || []).push(p));
+    Object.entries(proKonto).forEach(([kid, ps]) => {
+      out.push(`<div class="hint">${icon.up}<span>Ab ${esc(mLang(shift(naechst, 1)))} bleiben auf ${esc(konto(kid).name)} ${eur(sum(ps))} mehr, weil ${esc(ps.map(p => p.name).join(', '))} ${ps.length > 1 ? 'enden' : 'endet'}.</span></div>`);
+    });
+  }
+  if (!speicherOk) out.push(`<div class="hint warn">${icon.warn}<span>Speichern ist hier nicht möglich. Sichere deine Daten über Einstellungen › Backup.</span></div>`);
+  return out.join('');
+}
+
+function vUebersicht() {
+  const r = rechne(ui.monat);
+  if (!S.einnahmen.length) return `<div class="head"><h1>Budget</h1>${monatsWahl()}</div>
+    <div class="hint info">${icon.info}<span>Noch keine Daten. Importiere dein Backup unter Einstellungen › Backup oder lege dort Konten und Einnahmen an.</span></div>`;
+  const segs = segmente(r);
+  const leg = segs.map(([f, n, v]) => `<div><span class="dot" style="background:${f}"></span><span class="n">${esc(n === 'Frei verfügbar' ? 'Frei' : n.replace(/^Space /, ''))}</span><span class="m">${pct(v, r.ein)}</span></div>`).join('');
+  const freiK = r.konten.filter(k => k.art === 'frei' && (k.ein.length || k.ab.length || k.fix));
+  const karten = freiK.map(k => {
+    const zeilen = [
+      ...k.ein.map(x => `<div class="row s"><span class="m">${esc(x.text)}</span><span class="v">+ ${eur(x.betrag)}</span></div>`),
+      ...k.ab.map(x => `<div class="row s"><span class="m">${esc(x.text)}</span><span class="v">− ${eur(x.betrag)}</span></div>`),
+      k.fix ? `<button type="button" class="row s" data-tab="positionen"><span class="m">Fixkosten ›</span><span class="v">− ${eur(k.fix)}</span></button>` : ''
+    ].join('');
+    return `<section class="list"><div class="row ghead"><span class="l"><span class="dot" style="background:${k.farbe}"></span>${esc(k.name)}</span><span class="v" style="color:${k.rest < 0 ? 'var(--bad)' : 'var(--ok)'}">${eur(k.rest)}</span></div>${zeilen}</section>`;
+  }).join('');
+  const toepfe = r.konten.filter(k => k.art !== 'frei' && (k.ein.length || k.ab.length || k.fix)).map(k =>
+    `<div class="row"><span class="name"><span class="l"><span class="dot" style="background:${k.farbe}"></span>${esc(k.name)}</span><span class="cmt">${ARTEN[k.art] || ''}${k.ein.length ? ' · ' + esc(k.ein.map(x => x.text).join(', ')) : ''}</span></span><span class="v" style="${k.rest < 0 ? 'color:var(--bad)' : ''}">${eur(k.rest)}</span></div>`).join('');
+  return `<div class="head"><h1>Budget</h1>${monatsWahl()}</div>
+  <section class="card"><div class="hero"><div style="display:flex;flex-direction:column;gap:4px">
+    <span class="lbl">Frei verfügbar</span>
+    <span class="big" style="color:${r.frei < 0 ? 'var(--bad)' : 'var(--ok)'}">${eur(r.frei)}</span>
+    <span style="font-size:13px;color:var(--mut);line-height:1.35">${pct(r.frei, r.ein)} deiner<br>Einnahmen</span></div>${donut(r, segs)}</div>
+    <div class="legend">${leg}</div></section>
+  ${hinweise(r)}
+  <h2>Konten · Rest pro Monat</h2>${karten}
+  ${toepfe ? `<h2>Spaces &amp; Sparen · pro Monat</h2><section class="list">${toepfe}</section>` : ''}`;
+}
+
+function vPositionen() {
+  const m = ui.monat, r = rechne(m);
+  const mehrereKonten = new Set(S.positionen.map(p => p.konto)).size > 1;
+  const chips = [['alle', 'Alle'], ...S.kategorien.map(k => [k.id, k.name])]
+    .map(([id, n]) => `<button type="button" class="chip ${ui.filter === id ? 'on' : ''}" data-act="filter" data-id="${esc(id)}">${esc(n)}</button>`).join('');
+  const gruppen = r.proKat.filter(k => ui.filter === 'alle' || k.id === ui.filter).map(k => {
+    const ps = S.positionen.filter(p => k.id === '?' ? !S.kategorien.some(x => x.id === p.kat) : p.kat === k.id)
+      .sort((a, b) => aktiv(b, m) - aktiv(a, m) || b.betrag - a.betrag);
+    if (!ps.length) return '';
+    const rows = ps.map(p => {
+      const on = aktiv(p, m);
+      let badge = '';
+      if (!on && p.ende && p.ende < m) badge = `<span class="badge off">beendet ${mZahl(p.ende)}</span>`;
+      else if (!on && p.start) badge = `<span class="badge off">ab ${mZahl(p.start)}</span>`;
+      else if (p.ende) badge = `<span class="badge">bis ${mZahl(p.ende)}</span>`;
+      const info = [mehrereKonten ? konto(p.konto).name : '', p.kommentar && !/^bis /i.test(p.kommentar) ? p.kommentar : ''].filter(Boolean).join(' · ');
+      return `<button type="button" class="row ${on && +p.betrag ? '' : 'dim'}" data-act="pos" data-id="${p.id}"><span class="name"><span>${esc(p.name)}</span>${info ? `<span class="cmt">${esc(info)}</span>` : ''}${badge}</span><span class="v">${eur(+p.betrag)}</span></button>`;
+    }).join('');
+    return `<section class="list"><div class="row ghead"><span class="l"><span class="dot" style="background:${k.farbe}"></span>${esc(k.name)}</span><span>${eur(k.summe)} <span class="m" style="font-weight:500">· ${pct(k.summe, r.ein)}</span></span></div>${rows}</section>`;
+  }).join('');
+  return `<div class="head"><div><h1>Fixkosten</h1><div class="sub">${eur(r.fix)} · Stand ${mKurz(m)}</div></div>
+  <button type="button" class="add" data-act="pos" aria-label="Fixkosten-Position hinzufügen">${icon.plus}</button></div>
+  <div class="chips">${chips}</div>${gruppen || '<div class="list"><div class="empty">Noch keine Fixkosten. Tippe auf + um eine Position anzulegen.</div></div>'}`;
+}
+
+function vEinstellungen() {
+  const neu = (act, t) => `<button type="button" class="row" data-act="${act}" style="color:var(--acc)">+ ${t}</button>`;
+  const ein = S.einnahmen.map(e => `<button type="button" class="row" data-act="ein" data-id="${e.id}"><span class="name"><span>${esc(e.name)}</span><span class="cmt">auf ${esc(konto(e.konto).name)}</span></span><span class="v">${eur(+e.betrag)}</span></button>`).join('');
+  const vert = S.verteilungen.map(v => `<button type="button" class="row" data-act="vert" data-id="${v.id}"><span class="name"><span>${esc(konto(v.an).name)}</span><span class="cmt">von ${esc(konto(v.von).name)}</span></span><span class="v">${eur(+v.betrag)}</span></button>`).join('');
+  const kon = S.konten.map(k => `<button type="button" class="row" data-act="konto" data-id="${k.id}"><span class="l"><span class="dot" style="background:${k.farbe}"></span>${esc(k.name)}</span><span class="cmt">${ARTEN[k.art] || ''}</span></button>`).join('');
+  const kats = S.kategorien.map(k => `<button type="button" class="row" data-act="kat" data-id="${k.id}"><span class="l"><span class="dot" style="background:${k.farbe}"></span>${esc(k.name)}</span><span class="cmt">${S.positionen.filter(p => p.kat === k.id).length} Positionen</span></button>`).join('');
+  return `<div class="head"><h1>Einstellungen</h1></div>
+  <h2>Einnahmen</h2><section class="list">${ein}${neu('ein', 'Einnahme hinzufügen')}</section>
+  <h2>Verteilungen pro Monat</h2><section class="list">${vert}${neu('vert', 'Verteilung hinzufügen')}</section>
+  <h2>Konten &amp; Spaces</h2><section class="list">${kon}${neu('konto', 'Konto hinzufügen')}</section>
+  <h2>Kategorien</h2><section class="list">${kats}${neu('kat', 'Kategorie hinzufügen')}</section>
+  <h2>Backup</h2><section class="card" style="display:flex;flex-direction:column;gap:10px">
+    <div class="btns"><button type="button" class="btn pri" data-act="export">Exportieren</button><button type="button" class="btn" data-act="copy">Kopieren</button></div>
+    <div class="btns"><button type="button" class="btn" data-act="importfile">Datei laden</button><button type="button" class="btn" data-act="importtext">Text einfügen</button></div>
+    <span class="cmt">Deine Daten liegen nur auf diesem Gerät. Exportiere regelmäßig ein Backup, z.&nbsp;B. in die Dateien-App.</span>
+  </section>
+  <section class="list"><button type="button" class="row" data-act="reset" style="color:var(--bad)">Alle Daten löschen</button></section>
+  <div class="cmt" style="text-align:center">Budgetplaner v${VERSION}</div>`;
+}
+
+function render() {
+  $('app').innerHTML = ui.tab === 'positionen' ? vPositionen() : ui.tab === 'einstellungen' ? vEinstellungen() : vUebersicht();
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
+}
+
+let tt;
+const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('show'), 2400); };
+
+/* ---------- Bearbeiten-Sheet ---------- */
+let sheet = null;
+const fld = (id, label, val = '', attrs = '') => `<div class="f"><label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" ${attrs}></div>`;
+const betragFld = v => fld('f_betrag', 'Betrag in € pro Monat', v === '' ? '' : String(v).replace('.', ','), 'inputmode="decimal" required');
+const sel = (id, label, opts, val) => `<div class="f"><label for="${id}">${label}</label><select id="${id}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
+const kontoOpts = () => S.konten.map(k => [k.id, k.name]);
+const knoepfe = (del, ok = 'Speichern') => `<div class="btns" style="margin-top:6px">${del ? '<button type="button" class="btn del" data-act="del">Löschen</button>' : '<button type="button" class="btn" data-act="close">Abbrechen</button>'}<button type="submit" class="btn pri">${ok}</button></div>`;
+const farbWahl = f => `<div class="f"><label>Farbe</label><div class="sw">${FARBEN.concat(C_FREI).filter((x, i, a) => a.indexOf(x) === i).map(x => `<button type="button" data-act="farbe" data-f="${x}" class="${x === f ? 'on' : ''}" style="background:${x}" aria-label="Farbe ${x}"></button>`).join('')}</div></div>`;
+
+function oeffne(typ, id) {
+  if (['pos', 'ein', 'vert'].includes(typ) && !S.konten.length) { toast('Lege zuerst ein Konto an'); return; }
+  sheet = { typ, id, delArmed: false };
+  let h = '';
+  if (typ === 'pos') {
+    const p = S.positionen.find(x => x.id === id) || { name: '', kat: ui.filter !== 'alle' ? ui.filter : S.kategorien[0]?.id, konto: stdKonto(), betrag: '', kommentar: '', start: '', ende: '' };
+    h = `<h3>${id ? 'Fixkosten bearbeiten' : 'Neue Fixkosten'}</h3>${fld('f_name', 'Name', p.name, 'required maxlength="60"')}
+    <div class="two">${sel('f_kat', 'Kostenart', S.kategorien.map(k => [k.id, k.name]), p.kat)}${sel('f_konto', 'Von Konto', kontoOpts(), p.konto)}</div>${betragFld(p.betrag)}
+    <div class="two">${fld('f_start', 'Ab Monat (optional)', p.start, 'type="month"')}${fld('f_ende', 'Bis Monat (optional)', p.ende, 'type="month"')}</div>
+    <p class="note">Mit „Bis Monat“ fällt die Position danach automatisch aus der Rechnung.</p>
+    ${fld('f_kom', 'Kommentar (optional)', p.kommentar, 'maxlength="80"')}${knoepfe(!!id)}`;
+  } else if (typ === 'ein') {
+    const e = S.einnahmen.find(x => x.id === id) || { name: '', betrag: '', konto: S.konten[0].id };
+    h = `<h3>${id ? 'Einnahme bearbeiten' : 'Neue Einnahme'}</h3>${fld('f_name', 'Name', e.name, 'required maxlength="60"')}${betragFld(e.betrag)}${sel('f_konto', 'Geht ein auf', kontoOpts(), e.konto)}${knoepfe(!!id)}`;
+  } else if (typ === 'vert') {
+    if (S.konten.length < 2) { sheet = null; toast('Dafür brauchst du mindestens zwei Konten'); return; }
+    const v = S.verteilungen.find(x => x.id === id) || { von: S.konten[0].id, an: S.konten[1].id, betrag: '' };
+    h = `<h3>${id ? 'Verteilung bearbeiten' : 'Neue Verteilung'}</h3><div class="two">${sel('f_von', 'Von Konto', kontoOpts(), v.von)}${sel('f_an', 'An Konto', kontoOpts(), v.an)}</div>${betragFld(v.betrag)}
+    <p class="note">Monatlicher Dauerauftrag bzw. Umbuchung, z.&nbsp;B. in einen Space oder aufs Sparbuch.</p>${knoepfe(!!id)}`;
+  } else if (typ === 'konto') {
+    const k = S.konten.find(x => x.id === id) || { name: '', art: 'zweck', farbe: FARBEN[(S.konten.length + 5) % FARBEN.length] };
+    sheet.farbe = k.farbe;
+    h = `<h3>${id ? 'Konto bearbeiten' : 'Neues Konto'}</h3>${fld('f_name', 'Name', k.name, 'required maxlength="40"')}
+    ${sel('f_art', 'Art', Object.entries(ARTEN), k.art)}
+    <p class="note">„Frei verfügbar“ zählt zur großen Zahl in der Übersicht. Zweck-Spaces, Rücklagen und Sparen erscheinen als eigene Töpfe.</p>${farbWahl(k.farbe)}${knoepfe(!!id)}`;
+  } else if (typ === 'kat') {
+    const k = S.kategorien.find(x => x.id === id) || { name: '', farbe: FARBEN[S.kategorien.length % FARBEN.length] };
+    sheet.farbe = k.farbe;
+    h = `<h3>${id ? 'Kategorie bearbeiten' : 'Neue Kategorie'}</h3>${fld('f_name', 'Name', k.name, 'required maxlength="30"')}${farbWahl(k.farbe)}${knoepfe(!!id)}`;
+  } else if (typ === 'importtext') {
+    h = `<h3>Backup einfügen</h3><div class="f"><label for="f_txt">Backup-Text</label><textarea id="f_txt" placeholder="{&quot;version&quot;:2, …}"></textarea></div><p class="note">Ersetzt alle aktuellen Daten.</p>${knoepfe(false, 'Importieren')}`;
+  } else if (typ === 'reset') {
+    h = `<h3>Alle Daten löschen?</h3><p style="color:var(--mut);margin:0 0 16px">Konten, Einnahmen, Verteilungen und Fixkosten werden gelöscht. Exportiere vorher ein Backup, falls du sie noch brauchst.</p><div class="btns"><button type="button" class="btn" data-act="close">Abbrechen</button><button type="submit" class="btn del">Löschen</button></div>`;
+  }
+  $('sheet').innerHTML = '<div class="grab"></div>' + h;
+  $('ov').classList.add('open');
+}
+const schliesse = () => { $('ov').classList.remove('open'); sheet = null; };
+
+function speichern() {
+  const v = id => ($(id)?.value ?? '').trim();
+  const { typ, id } = sheet;
+  const put = (arr, d) => { if (id) Object.assign(arr.find(x => x.id === id), d); else arr.push({ id: uid(), ...d }); };
+  if (typ === 'pos') {
+    const start = v('f_start'), ende = v('f_ende');
+    if (start && ende && ende < start) { toast('„Bis“ liegt vor „Ab“'); return; }
+    put(S.positionen, { name: v('f_name'), kat: v('f_kat'), konto: v('f_konto'), betrag: num(v('f_betrag')), kommentar: v('f_kom'), start, ende });
+  } else if (typ === 'ein') put(S.einnahmen, { name: v('f_name'), betrag: num(v('f_betrag')), konto: v('f_konto') });
+  else if (typ === 'vert') {
+    if (v('f_von') === v('f_an')) { toast('Von und An müssen verschieden sein'); return; }
+    put(S.verteilungen, { von: v('f_von'), an: v('f_an'), betrag: num(v('f_betrag')) });
+  } else if (typ === 'konto') put(S.konten, { name: v('f_name'), art: v('f_art'), farbe: sheet.farbe });
+  else if (typ === 'kat') put(S.kategorien, { name: v('f_name'), farbe: sheet.farbe });
+  else if (typ === 'importtext') { if (!importiere(v('f_txt'))) return; }
+  else if (typ === 'reset') { S = START(); ui.filter = 'alle'; toast('Alle Daten gelöscht'); }
+  save(); schliesse(); render();
+}
+
+function loeschen(btn) {
+  const { typ, id } = sheet;
+  if (typ === 'kat' && S.positionen.some(p => p.kat === id)) { toast('Kategorie wird noch verwendet'); return; }
+  if (typ === 'konto' && (S.positionen.some(p => p.konto === id) || S.einnahmen.some(e => e.konto === id) || S.verteilungen.some(x => x.von === id || x.an === id))) { toast('Konto wird noch verwendet'); return; }
+  if (!sheet.delArmed) { sheet.delArmed = true; btn.textContent = 'Wirklich löschen?'; return; }
+  const map = { pos: 'positionen', ein: 'einnahmen', vert: 'verteilungen', konto: 'konten', kat: 'kategorien' };
+  S[map[typ]] = S[map[typ]].filter(x => x.id !== id);
+  if (typ === 'kat' && ui.filter === id) ui.filter = 'alle';
+  save(); schliesse(); render(); toast('Gelöscht');
+}
+
+/* ---------- Backup ---------- */
+const backupText = () => JSON.stringify({ ...S, exportiert: new Date().toISOString() }, null, 1);
+function importiere(txt) {
+  try {
+    const d = migriere(JSON.parse(txt));
+    if (!valid(d)) throw 0;
+    delete d.exportiert; S = d; ui.filter = 'alle'; save(); toast('Backup importiert'); return true;
+  } catch (e) { toast('Ungültige Backup-Datei'); return false; }
+}
+function exportiere() {
+  const name = `budgetplaner-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  try {
+    const file = new File([backupText()], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'Budgetplaner Backup' }).catch(() => {}); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (e) { toast('Export nicht möglich, nutze „Kopieren“'); }
+}
+
+/* ---------- Ereignisse ---------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-tab],[data-act]');
+  if (!t) { if (e.target === $('ov')) schliesse(); return; }
+  if (t.dataset.tab) { ui.tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
+  const a = t.dataset.act;
+  if (a === 'mon') { ui.monat = shift(ui.monat, +t.dataset.d); render(); }
+  else if (a === 'filter') { ui.filter = t.dataset.id; render(); }
+  else if (['pos', 'ein', 'vert', 'konto', 'kat', 'importtext', 'reset'].includes(a)) oeffne(a, t.dataset.id);
+  else if (a === 'close') schliesse();
+  else if (a === 'del') loeschen(t);
+  else if (a === 'farbe') { sheet.farbe = t.dataset.f; t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); }
+  else if (a === 'export') exportiere();
+  else if (a === 'copy') { try { navigator.clipboard.writeText(backupText()).then(() => toast('Backup kopiert'), () => toast('Kopieren nicht möglich')); } catch (er) { toast('Kopieren nicht möglich'); } }
+  else if (a === 'importfile') $('file').click();
+});
+$('sheet').addEventListener('submit', e => { e.preventDefault(); speichern(); });
+$('file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => { if (importiere(r.result)) render(); e.target.value = ''; }; r.readAsText(f);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) schliesse(); });
+
+render();
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+}
+}
+</script>
+</body>
+</html>
