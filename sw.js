@@ -1,5 +1,5 @@
 // Budgetplaner – Service Worker für Offline-Betrieb
-const CACHE = 'budgetplaner-v1.1';
+const CACHE = 'budgetplaner-v1.2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

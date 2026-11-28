@@ -100,13 +100,14 @@ nav button.on{color:var(--acc);font-weight:600}
 <div class="toast" id="toast" role="status"></div>
 <script>
 {
-const VERSION = '1.1';
+const VERSION = '1.2';
 const KEY = 'budgetplaner.v1';
 const FARBEN = ['#5B8DEF','#E8834A','#B57BEA','#3CB4A6','#E6B94C','#EF6F9A','#6FCFEA','#A3C55A','#7FA6F2','#C9CDD4'];
 const C_FREI = '#4FC27A';
 const ARTEN = { frei: 'Frei verfügbar', zweck: 'Zweck-Space', ruecklage: 'Rücklage', spar: 'Sparen' };
 const MON = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
 const MONL = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+const RHYTHMEN = { 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' };
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 /* Leere Startdaten: keine persönlichen Beträge im Code. Eigene Daten per Backup-Import laden. */
@@ -144,13 +145,18 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-const eur = n => (Math.round(n * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
+const eur = n => (Math.round(n * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + '\u00a0€';
 const pct = (x, t) => (t > 0 ? x / t * 100 : 0).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' %';
 const num = s => { s = String(s).trim().replace(/\s|€/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = parseFloat(s); return isFinite(n) ? n : 0; };
 const shift = (m, d) => { let [y, mo] = m.split('-').map(Number); mo += d; while (mo > 12) { mo -= 12; y++; } while (mo < 1) { mo += 12; y--; } return `${y}-${String(mo).padStart(2, '0')}`; };
 const mKurz = m => { const [y, mo] = m.split('-'); return `${MON[+mo - 1]} ${y}`; };
 const mLang = m => { const [y, mo] = m.split('-'); return `${MONL[+mo - 1]} ${y}`; };
 const mZahl = m => { const [y, mo] = m.split('-'); return `${mo}/${y}`; };
+const rh = p => [1, 3, 6, 12].includes(+p.rhythmus) ? +p.rhythmus : 1;
+const anteil = p => (+p.betrag || 0) / rh(p);
+const faelligIn = (p, m) => rh(p) === 1 || ((+m.split('-')[1] - (+p.faellig || 1)) % rh(p) + 12) % rh(p) === 0;
+const faelligMonate = p => Array.from({ length: 12 / rh(p) }, (_, i) => ((+p.faellig || 1) - 1 + i * rh(p)) % 12).sort((a, b) => a - b).map(i => MON[i]).join('/');
+const sumA = a => a.reduce((s, p) => s + anteil(p), 0);
 const aktiv = (p, m) => (!p.start || p.start <= m) && (!p.ende || p.ende >= m);
 const kat = id => S.kategorien.find(k => k.id === id) || { id: '?', name: 'Ohne Kategorie', farbe: '#C9CDD4' };
 const konto = id => S.konten.find(k => k.id === id) || { id: '?', name: 'Ohne Konto', art: 'frei', farbe: '#C9CDD4' };
@@ -170,14 +176,14 @@ function rechne(m) {
     if (by[v.von]) by[v.von].ab.push({ text: '→ ' + konto(v.an).name, betrag: +v.betrag || 0, vid: v.id });
     if (by[v.an]) by[v.an].ein.push({ text: 'von ' + konto(v.von).name, betrag: +v.betrag || 0, vid: v.id });
   });
-  akt.forEach(p => { if (by[p.konto]) by[p.konto].fix += +p.betrag || 0; });
-  konten.forEach(k => { k.eingang = sum(k.ein); k.rest = k.eingang - sum(k.ab) - k.fix; });
-  const proKat = S.kategorien.map(k => ({ ...k, summe: sum(akt.filter(p => p.kat === k.id)) }));
+  akt.forEach(p => { const k = by[p.konto]; if (!k) return; k.fix += anteil(p); k.fixTats = (k.fixTats || 0) + (faelligIn(p, m) ? +p.betrag || 0 : 0); });
+  konten.forEach(k => { k.eingang = sum(k.ein); k.rest = k.eingang - sum(k.ab) - k.fix; k.restTats = k.eingang - sum(k.ab) - (k.fixTats || 0); });
+  const proKat = S.kategorien.map(k => ({ ...k, summe: sumA(akt.filter(p => p.kat === k.id)) }));
   const ohne = akt.filter(p => !S.kategorien.some(k => k.id === p.kat));
-  if (ohne.length) proKat.push({ ...kat('?'), summe: sum(ohne) });
+  if (ohne.length) proKat.push({ ...kat('?'), summe: sumA(ohne) });
   const ein = sum(S.einnahmen);
   const frei = konten.filter(k => k.art === 'frei').reduce((s, k) => s + k.rest, 0);
-  return { ein, fix: sum(akt), proKat, konten, frei };
+  return { ein, fix: sumA(akt), proKat, konten, frei, akt };
 }
 
 const icon = {
@@ -207,14 +213,18 @@ function donut(r, segs) {
 function hinweise(r) {
   const out = [];
   r.konten.filter(k => k.rest < -0.004).forEach(k => out.push(`<div class="hint warn">${icon.warn}<span>${esc(k.name)} rutscht um ${eur(-k.rest)} ins Minus.</span></div>`));
-  const enden = S.positionen.filter(p => aktiv(p, ui.monat) && p.ende && +p.betrag > 0);
+  const mn = MONL[+ui.monat.split('-')[1] - 1];
+  const faellig = r.akt.filter(p => rh(p) > 1 && faelligIn(p, ui.monat) && +p.betrag > 0);
+  if (faellig.length) out.push(`<div class="hint info">${icon.info}<span>Im ${mn} fällig: ${faellig.map(p => esc(p.name) + ' ' + eur(+p.betrag)).join(', ')}.</span></div>`);
+  r.konten.filter(k => k.rest >= -0.004 && k.restTats < -0.004).forEach(k => out.push(`<div class="hint warn">${icon.warn}<span>Im ${mn} wird auf ${esc(k.name)} ${eur(-k.restTats)} mehr abgebucht als eingeht. Lass die Monatsanteile dort liegen.</span></div>`));
+  const enden = S.positionen.filter(p => aktiv(p, ui.monat) && p.ende && anteil(p) > 0);
   if (enden.length) {
     const naechst = enden.map(p => p.ende).sort()[0];
     const gr = enden.filter(p => p.ende === naechst);
     const proKonto = {};
     gr.forEach(p => (proKonto[p.konto] = proKonto[p.konto] || []).push(p));
     Object.entries(proKonto).forEach(([kid, ps]) => {
-      out.push(`<div class="hint">${icon.up}<span>Ab ${esc(mLang(shift(naechst, 1)))} bleiben auf ${esc(konto(kid).name)} ${eur(sum(ps))} mehr, weil ${esc(ps.map(p => p.name).join(', '))} ${ps.length > 1 ? 'enden' : 'endet'}.</span></div>`);
+      out.push(`<div class="hint">${icon.up}<span>Ab ${esc(mLang(shift(naechst, 1)))} bleiben auf ${esc(konto(kid).name)} ${eur(sumA(ps))} mehr, weil ${esc(ps.map(p => p.name).join(', '))} ${ps.length > 1 ? 'enden' : 'endet'}.</span></div>`);
     });
   }
   if (!speicherOk) out.push(`<div class="hint warn">${icon.warn}<span>Speichern ist hier nicht möglich. Sichere deine Daten über Einstellungen › Backup.</span></div>`);
@@ -256,7 +266,7 @@ function vPositionen() {
     .map(([id, n]) => `<button type="button" class="chip ${ui.filter === id ? 'on' : ''}" data-act="filter" data-id="${esc(id)}">${esc(n)}</button>`).join('');
   const gruppen = r.proKat.filter(k => ui.filter === 'alle' || k.id === ui.filter).map(k => {
     const ps = S.positionen.filter(p => k.id === '?' ? !S.kategorien.some(x => x.id === p.kat) : p.kat === k.id)
-      .sort((a, b) => aktiv(b, m) - aktiv(a, m) || b.betrag - a.betrag);
+      .sort((a, b) => aktiv(b, m) - aktiv(a, m) || anteil(b) - anteil(a));
     if (!ps.length) return '';
     const rows = ps.map(p => {
       const on = aktiv(p, m);
@@ -264,8 +274,9 @@ function vPositionen() {
       if (!on && p.ende && p.ende < m) badge = `<span class="badge off">beendet ${mZahl(p.ende)}</span>`;
       else if (!on && p.start) badge = `<span class="badge off">ab ${mZahl(p.start)}</span>`;
       else if (p.ende) badge = `<span class="badge">bis ${mZahl(p.ende)}</span>`;
+      if (rh(p) > 1) badge += `<span class="badge off">${RHYTHMEN[rh(p)]} · ${faelligMonate(p)} · ${eur(+p.betrag)}</span>`;
       const info = [mehrereKonten ? konto(p.konto).name : '', p.kommentar && !/^bis /i.test(p.kommentar) ? p.kommentar : ''].filter(Boolean).join(' · ');
-      return `<button type="button" class="row ${on && +p.betrag ? '' : 'dim'}" data-act="pos" data-id="${p.id}"><span class="name"><span>${esc(p.name)}</span>${info ? `<span class="cmt">${esc(info)}</span>` : ''}${badge}</span><span class="v">${eur(+p.betrag)}</span></button>`;
+      return `<button type="button" class="row ${on && +p.betrag ? '' : 'dim'}" data-act="pos" data-id="${p.id}"><span class="name"><span>${esc(p.name)}</span>${info ? `<span class="cmt">${esc(info)}</span>` : ''}${badge}</span><span class="v">${eur(anteil(p))}</span></button>`;
     }).join('');
     return `<section class="list"><div class="row ghead"><span class="l"><span class="dot" style="background:${k.farbe}"></span>${esc(k.name)}</span><span>${eur(k.summe)} <span class="m" style="font-weight:500">· ${pct(k.summe, r.ein)}</span></span></div>${rows}</section>`;
   }).join('');
@@ -305,7 +316,7 @@ const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('s
 /* ---------- Bearbeiten-Sheet ---------- */
 let sheet = null;
 const fld = (id, label, val = '', attrs = '') => `<div class="f"><label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" ${attrs}></div>`;
-const betragFld = v => fld('f_betrag', 'Betrag in € pro Monat', v === '' ? '' : String(v).replace('.', ','), 'inputmode="decimal" required');
+const betragFld = (v, l = 'Betrag in € pro Monat') => fld('f_betrag', l, v === '' ? '' : String(v).replace('.', ','), 'inputmode="decimal" required');
 const sel = (id, label, opts, val) => `<div class="f"><label for="${id}">${label}</label><select id="${id}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
 const kontoOpts = () => S.konten.map(k => [k.id, k.name]);
 const knoepfe = (del, ok = 'Speichern') => `<div class="btns" style="margin-top:6px">${del ? '<button type="button" class="btn del" data-act="del">Löschen</button>' : '<button type="button" class="btn" data-act="close">Abbrechen</button>'}<button type="submit" class="btn pri">${ok}</button></div>`;
@@ -318,7 +329,9 @@ function oeffne(typ, id) {
   if (typ === 'pos') {
     const p = S.positionen.find(x => x.id === id) || { name: '', kat: ui.filter !== 'alle' ? ui.filter : S.kategorien[0]?.id, konto: stdKonto(), betrag: '', kommentar: '', start: '', ende: '' };
     h = `<h3>${id ? 'Fixkosten bearbeiten' : 'Neue Fixkosten'}</h3>${fld('f_name', 'Name', p.name, 'required maxlength="60"')}
-    <div class="two">${sel('f_kat', 'Kostenart', S.kategorien.map(k => [k.id, k.name]), p.kat)}${sel('f_konto', 'Von Konto', kontoOpts(), p.konto)}</div>${betragFld(p.betrag)}
+    <div class="two">${sel('f_kat', 'Kostenart', S.kategorien.map(k => [k.id, k.name]), p.kat)}${sel('f_konto', 'Von Konto', kontoOpts(), p.konto)}</div>${betragFld(p.betrag, 'Betrag in € pro Zahlung')}
+    <div class="two">${sel('f_rh', 'Rhythmus', Object.entries(RHYTHMEN), String(rh(p)))}${sel('f_fm', 'Fällig im Monat', MONL.map((n, i) => [String(i + 1), n]), String(p.faellig || (+ui.monat.split('-')[1])))}</div>
+    <p class="note">Bei vierteljährlich, halbjährlich oder jährlich: Betrag pro Zahlung eingeben. Geplant wird mit dem Monatsanteil.</p>
     <div class="two">${fld('f_start', 'Ab Monat (optional)', p.start, 'type="month"')}${fld('f_ende', 'Bis Monat (optional)', p.ende, 'type="month"')}</div>
     <p class="note">Mit „Bis Monat“ fällt die Position danach automatisch aus der Rechnung.</p>
     ${fld('f_kom', 'Kommentar (optional)', p.kommentar, 'maxlength="80"')}${knoepfe(!!id)}`;
@@ -357,7 +370,7 @@ function speichern() {
   if (typ === 'pos') {
     const start = v('f_start'), ende = v('f_ende');
     if (start && ende && ende < start) { toast('„Bis“ liegt vor „Ab“'); return; }
-    put(S.positionen, { name: v('f_name'), kat: v('f_kat'), konto: v('f_konto'), betrag: num(v('f_betrag')), kommentar: v('f_kom'), start, ende });
+    put(S.positionen, { name: v('f_name'), kat: v('f_kat'), konto: v('f_konto'), betrag: num(v('f_betrag')), rhythmus: +v('f_rh') || 1, faellig: +v('f_fm') || 1, kommentar: v('f_kom'), start, ende });
   } else if (typ === 'ein') put(S.einnahmen, { name: v('f_name'), betrag: num(v('f_betrag')), konto: v('f_konto') });
   else if (typ === 'vert') {
     if (v('f_von') === v('f_an')) { toast('Von und An müssen verschieden sein'); return; }
